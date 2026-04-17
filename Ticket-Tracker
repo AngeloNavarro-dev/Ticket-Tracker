@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<title>GBO Task Tracker</title>
+
+<style>
+
+/* ROW COLOR BASED ON STATUS */
+.row-pending { background: #ebeb00; }
+.row-completed { background: #8fbc8f; }
+.row-onhold { background: #ff8c00; }
+.row-error { background: #720000; }
+
+.row-completed { border-left: 4px solid #2e7d32; }
+.row-onhold { border-left: 4px solid #f57c00; }
+.row-error { border-left: 4px solid #c62828; }
+
+/* ===== CLASSIC UI THEME ===== */
+body {
+  margin: 0;
+  font-family: Tahoma, Arial, sans-serif;
+  background: #e6e6e6;
+  color: #222;
+}
+
+.header {
+  background: linear-gradient(#2f5d3f, #1f3f2b);
+  color: #fff;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 2px solid #0f2a19;
+}
+
+.header h1 { margin: 0; font-size: 18px; }
+
+.logo { width: 26px; height: 26px; }
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 18px;
+  background: #d4d4d4;
+  border-bottom: 1px solid #aaa;
+}
+
+.tab {
+  padding: 6px 12px;
+  background: #f2f2f2;
+  border: 1px solid #aaa;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  font-size: 13px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 18px;
+  background: #f2f2f2;
+  border-bottom: 1px solid #bbb;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar input,
+.toolbar select {
+  padding: 6px;
+  border: 1px solid #aaa;
+  background: #fff;
+  font-size: 13px;
+}
+
+.input-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+button {
+  padding: 5px 10px;
+  border: 1px solid #888;
+  background: linear-gradient(#ffffff, #dcdcdc);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+button:hover {
+  background: linear-gradient(#fefefe, #cfcfcf);
+}
+
+.add {
+  background: linear-gradient(#4caf50, #2e7d32);
+  color: white;
+  border: 1px solid #1b5e20;
+}
+
+/* TABLE */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+th, td {
+  border: 1px solid #bbb;
+  padding: 10px;
+  text-align: left;
+}
+
+th {
+  background: linear-gradient(#e9e9e9, #cfcfcf);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-weight: bold;
+}
+
+td { word-break: break-word; }
+
+.action-btns {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="header">
+  <img src="manulife.png" class="logo">
+  <h1>GBO ASIA Task Tracker</h1>
+</div>
+
+<div class="tabs">
+  <div class="tab">TICKET LIST</div>
+</div>
+
+<div class="toolbar">
+  <div class="input-row">
+    <input id="taskInput" placeholder="Ticket">
+    <input type="date" id="dateInput">
+    <input type="time" id="timeInput">
+    <button class="add" onclick="addTask()">Add</button>
+
+    <!-- ✅ NEW EXPORT BUTTON -->
+    <button onclick="exportCSV()">Export CSV</button>
+
+    <select id="statusFilter" onchange="render()">
+      <option value="all">All Status</option>
+      <option value="pending">Pending</option>
+      <option value="completed">Completed</option>
+      <option value="on_hold">On Hold</option>
+      <option value="error">Error</option>
+    </select>
+  </div>
+
+  <input id="search" placeholder="Search..." oninput="render()">
+</div>
+
+<table>
+<thead>
+<tr>
+  <th>Task</th>
+  <th>Description</th>
+  <th>Date & Time</th>
+  <th>Assignee</th>
+  <th>Status</th>
+  <th>Remarks</th>
+  <th>Action</th>
+</tr>
+</thead>
+
+<tbody id="taskTable"></tbody>
+</table>
+
+<script>
+
+const STORAGE_KEY = "gbo_table_tasks";
+let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+
+function addTask(){
+  const t=document.getElementById("taskInput");
+  const d=document.getElementById("dateInput");
+  const ti=document.getElementById("timeInput");
+
+  if(!t.value||!d.value||!ti.value) return alert("Please fill Task, Date and Time");
+
+  tasks.push({
+    id:crypto.randomUUID(),
+    task:t.value,
+    description:"",
+    assignee:"",
+    date:d.value,
+    time:ti.value,
+    comment:"",
+    status:"pending",
+    isEditing:false
+  });
+
+  save(); render();
+  t.value=d.value=ti.value="";
+}
+
+function findTask(id){ return tasks.find(t=>t.id===id); }
+
+function saveEdit(id){
+  const t = findTask(id);
+  t.task = document.getElementById(`edit-task-${id}`).value;
+  t.description = document.getElementById(`edit-description-${id}`).value;
+  t.assignee = document.getElementById(`edit-assignee-${id}`).value;
+  t.comment = document.getElementById(`edit-comment-${id}`).value;
+  t.isEditing = false;
+  save();
+  render();
+}
+
+function editTask(id){ findTask(id).isEditing = true; render(); }
+function cancelEdit(id){ findTask(id).isEditing = false; render(); }
+
+function removeTask(id){
+  if(confirm("You want to remove this task?")){
+    tasks=tasks.filter(t=>t.id!==id);
+    save(); render();
+  }
+}
+
+function getStatusCellClass(status){
+  if(status==="completed") return "status-completed";
+  if(status==="on_hold") return "status-onhold";
+  if(status==="error") return "status-error";
+  return "status-pending";
+}
+
+function getRowClass(status){
+  if(status==="completed") return "row-completed";
+  if(status==="on_hold") return "row-onhold";
+  if(status==="error") return "row-error";
+  return "row-pending";
+}
+
+/* ✅ NEW EXPORT CSV FUNCTION */
+function exportCSV(){
+
+  // ❌ BLOCK EXPORT IF NO DATA
+  if (!tasks || tasks.length === 0) {
+    alert("No data to export. Please add tasks first.");
+    return;
+  }
+
+  let csv = [];
+
+  csv.push([
+    "Task",
+    "Description",
+    "Date",
+    "Time",
+    "Assignee",
+    "Status",
+    "Remarks"
+  ].join(","));
+
+  tasks.forEach(t=>{
+    csv.push([
+      `"${(t.task||"").replace(/"/g,'""')}"`,
+      `"${(t.description||"").replace(/"/g,'""')}"`,
+      `"${t.date}"`,
+      `"${t.time}"`,
+      `"${(t.assignee||"").replace(/"/g,'""')}"`,
+      `"${t.status}"`,
+      `"${(t.comment||"").replace(/"/g,'""')}"`
+    ].join(","));
+  });
+
+  const blob = new Blob([csv.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "task-tracker.csv";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function render(){
+  const tb=document.getElementById("taskTable");
+  tb.innerHTML="";
+
+  const filter = document.getElementById("statusFilter").value;
+  const search = document.getElementById("search").value.toLowerCase();
+
+  tasks.forEach(t=>{
+
+    if(filter !== "all" && t.status !== filter) return;
+
+    if(search && !(
+      t.task.toLowerCase().includes(search) ||
+      t.description.toLowerCase().includes(search) ||
+      t.comment.toLowerCase().includes(search) ||
+      t.assignee.toLowerCase().includes(search)
+    )) return;
+
+    tb.innerHTML+=`
+<tr class="${getRowClass(t.status)}">
+
+<td>${t.isEditing
+  ? `<input id="edit-task-${t.id}" value="${t.task}">`
+  : t.task}</td>
+
+<td>${t.isEditing
+  ? `<textarea id="edit-description-${t.id}" rows="2" style="width:100%">${t.description}</textarea>`
+  : t.description}</td>
+
+<td>${t.date}<br>${t.time}</td>
+
+<td>${t.isEditing
+  ? `<input id="edit-assignee-${t.id}" value="${t.assignee}">`
+  : t.assignee}</td>
+
+<td>
+<select onchange="updateStatus('${t.id}',this.value)">
+<option value="pending"${t.status==="pending"?" selected":""}>Pending</option>
+<option value="completed"${t.status==="completed"?" selected":""}>Completed</option>
+<option value="on_hold"${t.status==="on_hold"?" selected":""}>On Hold</option>
+<option value="error"${t.status==="error"?" selected":""}>Error</option>
+</select>
+</td>
+
+<td>${t.isEditing
+  ? `<textarea id="edit-comment-${t.id}" rows="2" style="width:100%">${t.comment}</textarea>`
+  : t.comment}</td>
+
+<td class="action-btns">
+${t.isEditing
+  ? `<button onclick="saveEdit('${t.id}')">💾</button>
+     <button onclick="cancelEdit('${t.id}')">❌</button>`
+  : `<button onclick="editTask('${t.id}')">✏️</button>
+     <button onclick="removeTask('${t.id}')">❌</button>`}
+</td>
+
+</tr>`;
+  });
+}
+
+function updateStatus(id, val){
+  const t = findTask(id);
+  t.status = val;
+  save();
+  render();
+}
+
+render();
+
+</script>
+</body>
+</html>
